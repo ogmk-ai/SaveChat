@@ -64,12 +64,15 @@ enum FileSnapshot {
 
 enum SourceError: LocalizedError {
     case notFound(String)
+    case notInstalled(String)
     case permissionDenied(String, underlying: Error)
 
     var errorDescription: String? {
         switch self {
         case .notFound(let path):
             return "Could not find \(path)."
+        case .notInstalled(let app):
+            return "\(app) doesn't seem to be installed on this Mac. Install it, sign in, and let it finish syncing your chats, then try again."
         case .permissionDenied(let path, let err):
             return "macOS blocked access to \(path). Give SaveChat Full Disk Access in System Settings, then reopen it. (\(err.localizedDescription))"
         }

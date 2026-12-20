@@ -106,7 +106,7 @@ final class ExhibitRenderer {
 
     private func buildCover() {
         if options.exhibitLabel.isEmpty {
-            layout.addText(Style.text("Text Message Conversation", size: 24, weight: .bold), spacingAfter: 4)
+            layout.addText(Style.text(content.conversation.source.conversationHeading, size: 24, weight: .bold), spacingAfter: 4)
             layout.addText(Style.text(content.title, size: 15, weight: .medium, color: Style.muted), spacingAfter: 2)
         } else {
             layout.addText(Style.text(options.exhibitLabel, size: 26, weight: .bold), spacingAfter: 4)
@@ -152,13 +152,16 @@ final class ExhibitRenderer {
         }
 
         heading("How to read this exhibit")
-        let notes = [
+        var notes = [
             "Messages appear oldest first and are numbered in order (#1, #2, ...).",
             "Each message shows its date and time, sender, and service (iMessage, SMS or RCS).",
             "Reactions such as \u{201C}Loved\u{201D} or \u{201C}Liked\u{201D} are listed under the message they react to, with who reacted and when.",
             "Messages edited after sending are marked, with earlier versions shown when the database still has them. Messages the sender unsent are marked as unsent.",
             "Photos are shown inline. Other attachments are listed by file name. An attachment marked \u{201C}not on this Mac\u{201D} existed in the conversation but its file was not downloaded to this computer.",
         ]
+        if content.conversation.source == .whatsApp {
+            notes.append("WhatsApp reactions, replies and edit history are not shown in this version of SaveChat. Messages marked \u{201C}[Forwarded]\u{201D} were forwarded from another chat.")
+        }
         for n in notes {
             layout.addText(Style.text("\u{2022}  \(n)", size: 9.5), spacingAfter: 3)
         }

@@ -27,7 +27,12 @@ final class AppStore: ObservableObject {
     @Published var isExporting = false
     @Published var lastExportURL: URL?
 
-    private var reader: IMessageReader?
+    private var reader: MessageSourceReader?
+
+    /// Contacts first, then names the messaging app itself knows.
+    var names: NameResolver {
+        CombinedNames(contacts: contacts, sourceNames: reader?.sourceNames ?? [:])
+    }
     let contacts = ContactBook()
 
     init() {
@@ -46,19 +51,25 @@ final class AppStore: ObservableObject {
     }
 
     func reload() async {
-        guard source == .iMessage else {
-            conversations = []
-            return
-        }
+        conversations = []
+        reader = nil
+        guard source.isAvailable else { return }
+        let kind = source
         isLoading = true
         errorMessage = nil
         needsFullDiskAccess = false
         defer { isLoading = false }
         do {
-            let (newReader, convs) = try await Task.detached(priority: .userInitiated) {
-                let r = try IMessageReader()
+            let (newReader, convs) = try await Task.detached(priority: .userInitiated) { () throws -> (MessageSourceReader, [Conversation]) in
+                let r: MessageSourceReader
+                if kind == .whatsApp {
+                    r = try WhatsAppReader()
+                } else {
+                    r = try IMessageReader()
+                }
                 return (r, try r.loadConversations())
             }.value
+            guard kind == source else { return }
             reader = newReader
             conversations = convs
         } catch let e as SourceError {
@@ -102,14 +113,15 @@ final class AppStore: ObservableObject {
 
     func title(for c: Conversation) -> String {
         if !c.title.isEmpty { return c.title }
-        let names = c.handles.map { contacts.name(for: $0) ?? HandleFormat.pretty($0) }
-        return names.isEmpty ? "Unknown" : names.joined(separator: ", ")
+        let resolver = names
+        let list = c.handles.map { resolver.name(for: $0) ?? HandleFormat.pretty($0) }
+        return list.isEmpty ? "Unknown" : list.joined(separator: ", ")
     }
 
     func senderName(_ m: Message) -> String {
         if m.isFromMe { return options.ownerName.isEmpty ? "Me" : options.ownerName }
         guard let h = m.senderHandle else { return "Unknown" }
-        return contacts.name(for: h) ?? HandleFormat.pretty(h)
+        return names.name(for: h) ?? HandleFormat.pretty(h)
     }
 
     var filteredConversations: [Conversation] {
@@ -182,7 +194,7 @@ final class AppStore: ObservableObject {
             rangeEnd: rangeEnd,
             allMessagesByID: Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }),
             extraction: reader.extraction,
-            resolver: contacts
+            resolver: names
         )
         let opts = options
         isExporting = true

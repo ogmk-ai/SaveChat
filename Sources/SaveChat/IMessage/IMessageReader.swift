@@ -2,10 +2,11 @@ import Foundation
 
 /// Reads Apple Messages from a snapshot copy of ~/Library/Messages/chat.db.
 /// With Messages in iCloud turned on, this holds the same history as the iPhone.
-final class IMessageReader: @unchecked Sendable {
+final class IMessageReader: MessageSourceReader, @unchecked Sendable {
     static let messagesFolder = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Messages")
 
     let extraction: ExtractionInfo
+    let sourceNames: [String: String] = [:]
     private let db: SQLiteDatabase
     private let messageColumns: Set<String>
     private let snapshotFolder: URL

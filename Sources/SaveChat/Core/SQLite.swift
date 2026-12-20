@@ -99,6 +99,11 @@ final class SQLiteDatabase {
             return sqlite3_column_int64(stmt, i)
         }
 
+        func double(_ name: String) -> Double {
+            guard let i = index(name) else { return 0 }
+            return sqlite3_column_double(stmt, i)
+        }
+
         func string(_ name: String) -> String? {
             guard let i = index(name), sqlite3_column_type(stmt, i) != SQLITE_NULL,
                   let c = sqlite3_column_text(stmt, i) else { return nil }

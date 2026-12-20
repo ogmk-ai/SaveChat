@@ -17,7 +17,16 @@ enum SourceKind: String, CaseIterable, Identifiable {
         }
     }
 
-    var isAvailable: Bool { self == .iMessage }
+    var isAvailable: Bool { self != .kakaoTalk }
+
+    /// Heading for the PDF cover page.
+    var conversationHeading: String {
+        switch self {
+        case .iMessage: return "Text Message Conversation"
+        case .whatsApp: return "WhatsApp Conversation"
+        case .kakaoTalk: return "KakaoTalk Conversation"
+        }
+    }
 }
 
 /// Fingerprint of one source file, recorded at the moment it was copied.
@@ -113,4 +122,23 @@ struct Message: Identifiable, Hashable {
 /// Turns phone numbers / emails into names.
 protocol NameResolver {
     func name(for handle: String) -> String?
+}
+
+/// One per messaging app. Each reader works from its own snapshot copy of the app's data.
+protocol MessageSourceReader: AnyObject {
+    var extraction: ExtractionInfo { get }
+    /// Names the app itself knows (for example WhatsApp profile names), keyed by normalized handle.
+    var sourceNames: [String: String] { get }
+    func loadConversations() throws -> [Conversation]
+    func loadMessages(for conversation: Conversation) throws -> [Message]
+}
+
+/// Tries the Mac's Contacts first, then names the messaging app knows.
+struct CombinedNames: NameResolver {
+    let contacts: NameResolver
+    let sourceNames: [String: String]
+
+    func name(for handle: String) -> String? {
+        contacts.name(for: handle) ?? sourceNames[HandleFormat.normalize(handle)]
+    }
 }
