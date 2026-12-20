@@ -182,7 +182,7 @@ final class ExhibitRenderer {
             layout.addText(Style.text("No messages were selected.", size: 11, italic: true))
         }
         layout.space(14)
-        layout.addText(Style.text("End of \(options.exhibitLabel). \(content.selected.count) messages.", size: 9.5, italic: true, color: Style.muted, alignment: .center))
+        layout.addText(Style.text("End of \(options.exhibitLabel). \(content.selected.count) messages.", size: 9.5, color: Style.muted, italic: true, alignment: .center))
     }
 
     private func addMessage(_ m: Message, number: Int) {
