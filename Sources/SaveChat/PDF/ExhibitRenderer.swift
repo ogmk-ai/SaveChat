@@ -4,7 +4,8 @@ import Foundation
 import ImageIO
 
 struct ExhibitOptions {
-    var exhibitLabel = "EXHIBIT A"
+    /// Exhibit label, case caption and Bates numbers are optional; empty means left off the PDF.
+    var exhibitLabel = ""
     var caseCaption = ""
     var batesPrefix = ""
     var batesStart = 1
@@ -104,8 +105,13 @@ final class ExhibitRenderer {
     }
 
     private func buildCover() {
-        layout.addText(Style.text(options.exhibitLabel, size: 26, weight: .bold), spacingAfter: 4)
-        layout.addText(Style.text("Text message conversation", size: 15, weight: .medium, color: Style.muted), spacingAfter: 2)
+        if options.exhibitLabel.isEmpty {
+            layout.addText(Style.text("Text Message Conversation", size: 24, weight: .bold), spacingAfter: 4)
+            layout.addText(Style.text(content.title, size: 15, weight: .medium, color: Style.muted), spacingAfter: 2)
+        } else {
+            layout.addText(Style.text(options.exhibitLabel, size: 26, weight: .bold), spacingAfter: 4)
+            layout.addText(Style.text("Text message conversation", size: 15, weight: .medium, color: Style.muted), spacingAfter: 2)
+        }
         if !options.caseCaption.isEmpty {
             layout.addText(Style.text(options.caseCaption, size: 11, italic: true), spacingAfter: 2)
         }
@@ -182,7 +188,7 @@ final class ExhibitRenderer {
             layout.addText(Style.text("No messages were selected.", size: 11, italic: true))
         }
         layout.space(14)
-        layout.addText(Style.text("End of \(options.exhibitLabel). \(content.selected.count) messages.", size: 9.5, color: Style.muted, italic: true, alignment: .center))
+        layout.addText(Style.text("End of \(options.exhibitLabel.isEmpty ? "transcript" : options.exhibitLabel). \(content.selected.count) messages.", size: 9.5, color: Style.muted, italic: true, alignment: .center))
     }
 
     private func addMessage(_ m: Message, number: Int) {
@@ -271,7 +277,7 @@ final class ExhibitRenderer {
     private func write(to url: URL) throws {
         var box = CGRect(origin: .zero, size: PageLayout.pageSize)
         let info: [CFString: Any] = [
-            kCGPDFContextTitle: "\(options.exhibitLabel): \(content.title)",
+            kCGPDFContextTitle: options.exhibitLabel.isEmpty ? "Messages: \(content.title)" : "\(options.exhibitLabel): \(content.title)",
             kCGPDFContextCreator: content.extraction.appVersion,
         ]
         guard let ctx = CGContext(url as CFURL, mediaBox: &box, info as CFDictionary) else {
@@ -296,7 +302,11 @@ final class ExhibitRenderer {
         if !options.caseCaption.isEmpty {
             PageLayout.drawLine(Style.text(options.caseCaption, size: 8.5, color: Style.muted), in: ctx, x: left, baseline: 44)
         }
-        PageLayout.drawLine(Style.text(options.exhibitLabel, size: 10, weight: .bold), in: ctx, x: right, baseline: 44, alignRight: true)
+        if options.exhibitLabel.isEmpty {
+            PageLayout.drawLine(Style.text("Messages: \(content.title)", size: 8.5, color: Style.muted), in: ctx, x: right, baseline: 44, alignRight: true)
+        } else {
+            PageLayout.drawLine(Style.text(options.exhibitLabel, size: 10, weight: .bold), in: ctx, x: right, baseline: 44, alignRight: true)
+        }
         ctx.setStrokeColor(gray)
         ctx.setLineWidth(0.5)
         ctx.move(to: CGPoint(x: left, y: PageLayout.pageSize.height - 52))

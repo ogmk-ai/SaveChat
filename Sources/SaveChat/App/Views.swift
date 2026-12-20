@@ -60,30 +60,60 @@ struct SidebarView: View {
                 .padding(.horizontal, 10)
                 .padding(.bottom, 8)
 
-            List(store.filteredConversations, selection: $store.selectedConversationID) { c in
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack {
-                        Image(systemName: c.isGroup ? "person.3.fill" : "person.fill")
-                            .foregroundStyle(.secondary)
-                        Text(store.title(for: c)).lineLimit(1)
+            // A plain lazy stack instead of List: the sidebar List left blank gaps
+            // when scrolling through long conversation lists.
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(store.filteredConversations) { c in
+                        ConversationRow(conversation: c, selected: c.id == store.selectedConversationID)
+                            .onTapGesture { store.selectedConversationID = c.id }
                     }
-                    HStack {
-                        Text("\(c.messageCount) messages")
-                        Spacer()
-                        if let d = c.lastDate {
-                            Text(d, format: .dateTime.month(.abbreviated).day().year())
-                        }
-                    }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 }
-                .padding(.vertical, 2)
+                .padding(.horizontal, 8)
+                .padding(.bottom, 8)
             }
         }
         .onChange(of: store.source) { _ in
             store.selectedConversationID = nil
             Task { await store.reload() }
         }
+    }
+}
+
+struct ConversationRow: View {
+    @EnvironmentObject var store: AppStore
+    let conversation: Conversation
+    let selected: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Image(systemName: conversation.isGroup ? "person.3.fill" : "person.fill")
+                    .foregroundStyle(selected ? .white : .secondary)
+                    .frame(width: 20)
+                Text(store.title(for: conversation))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            HStack {
+                Text("\(conversation.messageCount) messages")
+                Spacer()
+                if let d = conversation.lastDate {
+                    Text(d, format: .dateTime.month(.abbreviated).day().year())
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(selected ? Color.white.opacity(0.85) : Color.secondary)
+        }
+        .foregroundStyle(selected ? Color.white : Color.primary)
+        .padding(.vertical, 6)
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 6)
+                .fill(selected ? Color.accentColor : Color.clear)
+        )
+        .contentShape(Rectangle())
     }
 }
 
@@ -117,9 +147,16 @@ struct ConversationView: View {
             if let c = store.selectedConversation {
                 Text(store.title(for: c)).font(.title2).bold()
             }
-            HStack {
-                DatePicker("From", selection: $store.rangeStart)
-                DatePicker("To", selection: $store.rangeEnd)
+            HStack(spacing: 14) {
+                DatePicker("From", selection: store.fromDay, displayedComponents: .date)
+                    .datePickerStyle(.compact)
+                    .fixedSize()
+                DatePicker("To", selection: store.toDay, in: store.rangeStart..., displayedComponents: .date)
+                    .datePickerStyle(.compact)
+                    .fixedSize()
+                Button("All dates") { store.showAllDates() }
+                    .buttonStyle(.link)
+                Spacer()
             }
             HStack {
                 Text("\(store.selectedInRange.count) of \(store.messagesInRange.count) messages selected")
@@ -144,12 +181,14 @@ struct MessageRow: View {
                     Text(store.senderName(message))
                         .bold()
                         .foregroundStyle(message.isFromMe ? Color.accentColor : Color.primary)
-                    Text(message.date, format: .dateTime.month().day().year().hour().minute().second())
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                     if !message.service.isEmpty {
                         Text(message.service).font(.caption2).foregroundStyle(.secondary)
                     }
+                    Spacer()
+                    Text(message.date, format: .dateTime.month().day().year().hour().minute().second())
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
                 }
                 if let event = message.systemEvent {
                     Text(event).italic().foregroundStyle(.secondary)
@@ -175,6 +214,7 @@ struct MessageRow: View {
                     Text("Edited").font(.caption2).foregroundStyle(.secondary)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 2)
         }
         .toggleStyle(.checkbox)
@@ -193,12 +233,6 @@ struct ExportPanel: View {
 
     var body: some View {
         Form {
-            Section("Exhibit") {
-                TextField("Exhibit label", text: $store.options.exhibitLabel)
-                TextField("Case caption", text: $store.options.caseCaption, prompt: Text("e.g. Smith v. Jones, No. 24-123"))
-                TextField("Bates prefix", text: $store.options.batesPrefix, prompt: Text("optional, e.g. KIM"))
-                TextField("Bates start", value: $store.options.batesStart, format: .number)
-            }
             Section("You (the phone's owner)") {
                 TextField("Your name", text: $store.options.ownerName)
                 TextField("Your number or email", text: $store.options.ownerHandle)

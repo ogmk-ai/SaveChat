@@ -19,6 +19,9 @@ final class AppStore: ObservableObject {
     @Published var selectedIDs: Set<String> = []
     @Published var rangeStart = Date()
     @Published var rangeEnd = Date()
+    /// First and last day of the open conversation, used to bound the date pickers.
+    @Published var conversationStart = Date()
+    @Published var conversationEnd = Date()
 
     @Published var options = ExhibitOptions()
     @Published var isExporting = false
@@ -32,8 +35,6 @@ final class AppStore: ObservableObject {
         options.ownerName = d.string(forKey: "ownerName") ?? "Me"
         options.ownerHandle = d.string(forKey: "ownerHandle") ?? ""
         options.preparedBy = d.string(forKey: "preparedBy") ?? ""
-        options.caseCaption = d.string(forKey: "caseCaption") ?? ""
-        options.batesPrefix = d.string(forKey: "batesPrefix") ?? ""
         if let tz = d.string(forKey: "timeZone"), let zone = TimeZone(identifier: tz) { options.timeZone = zone }
     }
 
@@ -83,7 +84,9 @@ final class AppStore: ObservableObject {
                 messages = loaded
                 rangeStart = Calendar.current.startOfDay(for: loaded.first?.date ?? Date())
                 let lastDay = Calendar.current.startOfDay(for: loaded.last?.date ?? Date())
-                rangeEnd = Calendar.current.date(byAdding: DateComponents(day: 1, second: -1), to: lastDay) ?? lastDay
+                rangeEnd = Self.endOfDay(lastDay)
+                conversationStart = rangeStart
+                conversationEnd = rangeEnd
                 selectedIDs = Set(loaded.map(\.id))
             } catch {
                 errorMessage = error.localizedDescription
@@ -136,6 +139,25 @@ final class AppStore: ObservableObject {
         )
     }
 
+    static func endOfDay(_ d: Date) -> Date {
+        let start = Calendar.current.startOfDay(for: d)
+        return Calendar.current.date(byAdding: DateComponents(day: 1, second: -1), to: start) ?? start
+    }
+
+    /// Date-only bindings: "From" means the start of that day, "To" the end of that day.
+    var fromDay: Binding<Date> {
+        Binding(get: { self.rangeStart }, set: { self.rangeStart = Calendar.current.startOfDay(for: $0) })
+    }
+
+    var toDay: Binding<Date> {
+        Binding(get: { self.rangeEnd }, set: { self.rangeEnd = Self.endOfDay($0) })
+    }
+
+    func showAllDates() {
+        rangeStart = conversationStart
+        rangeEnd = conversationEnd
+    }
+
     func selectAllInRange() { selectedIDs.formUnion(messagesInRange.map(\.id)) }
     func selectNoneInRange() { selectedIDs.subtract(messagesInRange.map(\.id)) }
 
@@ -148,7 +170,7 @@ final class AppStore: ObservableObject {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.pdf]
         let safeTitle = title(for: conv).replacingOccurrences(of: "/", with: "-")
-        panel.nameFieldStringValue = "\(options.exhibitLabel) - \(safeTitle).pdf"
+        panel.nameFieldStringValue = "Messages - \(safeTitle).pdf"
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
         let content = ExhibitContent(
@@ -183,8 +205,6 @@ final class AppStore: ObservableObject {
         d.set(options.ownerName, forKey: "ownerName")
         d.set(options.ownerHandle, forKey: "ownerHandle")
         d.set(options.preparedBy, forKey: "preparedBy")
-        d.set(options.caseCaption, forKey: "caseCaption")
-        d.set(options.batesPrefix, forKey: "batesPrefix")
         d.set(options.timeZone.identifier, forKey: "timeZone")
     }
 
