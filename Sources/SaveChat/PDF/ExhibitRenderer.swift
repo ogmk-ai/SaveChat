@@ -25,6 +25,7 @@ struct ExhibitContent {
     let rangeEnd: Date
     let allMessagesByID: [String: Message]
     let extraction: ExtractionInfo
+    let kakaoCheck: KakaoVerification?
     let resolver: NameResolver?
 }
 
@@ -151,6 +152,10 @@ final class ExhibitRenderer {
             layout.addText(t, spacingAfter: 6)
         }
 
+        if let check = content.kakaoCheck {
+            buildKakaoCheckSummary(check)
+        }
+
         heading("How to read this exhibit")
         var notes = [
             "Messages appear oldest first and are numbered in order (#1, #2, ...).",
@@ -176,6 +181,54 @@ final class ExhibitRenderer {
         }
     }
 
+    // MARK: - KakaoTalk backup check
+
+    private func buildKakaoCheckSummary(_ c: KakaoVerification) {
+        heading("Checked against the iPhone backup")
+        let backupWhen = c.backupDate.map { stamp.string(from: $0) } ?? "unknown date"
+        row("Backup", "Finder backup of \(c.backupDevice) (iOS \(c.iOSVersion)), made \(backupWhen). Checked \(stamp.string(from: c.checkedAt)).")
+        row("Result", "\(c.matched) of \(c.checkable) messages in the export match a message in KakaoTalk's own database in the backup.")
+        row("Detail", """
+            Exact text: \(c.count(.exactText))
+            Time, sender and text length: \(c.count(.lengthConsistent))
+            Time and sender (photos, emoticons, files): \(c.count(.mediaMatched))
+            Text differs: \(c.count(.textDiffers))
+            Not found in backup: \(c.count(.notFound))
+            In the backup but missing from the export: \(c.missingFromExport.count)
+            """)
+        if c.hourShift != 0 {
+            row("Time zone", "The export's times line up with the backup when shifted by \(c.hourShift) hour(s), so the export was saved in a different time zone.")
+        }
+        row("Method", "KakaoTalk on iPhone stores each message's time, sender and type unencrypted, and encrypts the text of most messages. Each export line was matched to a message from the same sender at the same minute. Where the backup holds the text unencrypted, it was compared exactly. Where it is encrypted, the text length was compared, since the encryption reveals the length to within 16 bytes. A length match means the text was not shortened or lengthened by more than a few characters; it does not prove every word.")
+        for f in c.files {
+            let t = NSMutableAttributedString()
+            t.add(f.name, size: 9.5, weight: .semibold)
+            t.add("  \(Self.bytes(f.byteCount))", size: 9.5, color: Style.muted)
+            t.add("\nSHA-256 ", size: 8.5, color: Style.muted)
+            t.add(f.sha256, size: 8.5, mono: true)
+            layout.addText(t, spacingAfter: 6)
+        }
+    }
+
+    private func buildMissingAppendix(_ c: KakaoVerification) {
+        layout.newPage()
+        layout.addText(Style.text("Messages in the iPhone backup that are not in the export", size: 14, weight: .bold), spacingAfter: 4)
+        layout.addText(Style.text("These \(c.missingFromExport.count) messages are in KakaoTalk's database for this conversation, within the export's time span, but no line of the export matched them. Text is shown only where the backup stores it unencrypted.", size: 9.5, color: Style.muted), spacingAfter: 8)
+        for m in c.missingFromExport {
+            let t = NSMutableAttributedString()
+            t.add(stamp.string(from: m.date), size: 9, color: Style.muted)
+            t.add("   \(m.sender)", size: 10, weight: .semibold)
+            if let text = m.text, m.type == 1 || m.type == 26 {
+                t.add("\n\(text)", size: 10.5)
+            } else if m.type == 1 || m.type == 26 {
+                t.add("\n[Text encrypted in the backup]", size: 9.5, color: Style.muted, italic: true)
+            } else {
+                t.add("\n[Non-text message, KakaoTalk type \(m.type)]", size: 9.5, color: Style.muted, italic: true)
+            }
+            layout.addText(t, keepTogether: 80, spacingAfter: 6)
+        }
+    }
+
     // MARK: - Transcript
 
     private func buildTranscript() {
@@ -192,6 +245,9 @@ final class ExhibitRenderer {
         }
         if content.selected.isEmpty {
             layout.addText(Style.text("No messages were selected.", size: 11, italic: true))
+        }
+        if let check = content.kakaoCheck, !check.missingFromExport.isEmpty {
+            buildMissingAppendix(check)
         }
         layout.space(14)
         layout.addText(Style.text("End of \(options.exhibitLabel.isEmpty ? "transcript" : options.exhibitLabel). \(content.selected.count) messages.", size: 9.5, color: Style.muted, italic: true, alignment: .center))
@@ -224,6 +280,10 @@ final class ExhibitRenderer {
         }
         if let edited = m.editedDate {
             block.add("\n(Edited \(stamp.string(from: edited)))", size: 8.5, color: Style.muted, italic: true)
+        }
+        if let status = content.kakaoCheck?.statuses[m.id], status != .notChecked {
+            let mark = status.isMatch ? "\u{2713}" : "\u{26A0}\u{FE0E}"
+            block.add("\n\(mark) \(status.label)", size: 8, color: status.isMatch ? Style.verified : Style.warn)
         }
         layout.addText(block, keepTogether: 170, spacingAfter: 2)
 

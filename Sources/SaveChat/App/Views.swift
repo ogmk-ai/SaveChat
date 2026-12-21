@@ -229,6 +229,11 @@ struct MessageRow: View {
                 if message.editedDate != nil {
                     Text("Edited").font(.caption2).foregroundStyle(.secondary)
                 }
+                if let status = store.currentKakaoCheck?.statuses[message.id], status != .notChecked {
+                    Label(status.label, systemImage: status.isMatch ? "checkmark.seal" : "exclamationmark.triangle")
+                        .font(.caption2)
+                        .foregroundStyle(status.isMatch ? .green : .orange)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 2)
@@ -254,6 +259,37 @@ struct ExportPanel: View {
                     Picker("Which name is you?", selection: $store.kakaoMe) {
                         Text("Not sure").tag(String?.none)
                         ForEach(store.kakaoSenders, id: \.self) { Text($0).tag(String?.some($0)) }
+                    }
+                }
+                Section("Check against iPhone backup") {
+                    if let c = store.currentKakaoCheck {
+                        Label("\(c.matched) of \(c.checkable) messages match", systemImage: c.matched == c.checkable ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(c.matched == c.checkable ? .green : .orange)
+                        Text("Exact text \(c.count(.exactText)) · length \(c.count(.lengthConsistent)) · media \(c.count(.mediaMatched))")
+                            .font(.caption).foregroundStyle(.secondary)
+                        if c.count(.textDiffers) + c.count(.notFound) > 0 {
+                            Text("\(c.count(.textDiffers)) differ, \(c.count(.notFound)) not found")
+                                .font(.caption).foregroundStyle(.orange)
+                        }
+                        if !c.missingFromExport.isEmpty {
+                            Text("\(c.missingFromExport.count) in the backup but missing from the export")
+                                .font(.caption).foregroundStyle(.orange)
+                        }
+                    } else {
+                        Text("Compares every message's time, sender and text with KakaoTalk's own database in your newest Finder backup of your iPhone.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Button {
+                        store.verifyKakaoTalkAgainstBackup()
+                    } label: {
+                        HStack {
+                            if store.isVerifying { ProgressView().controlSize(.small) }
+                            Text(store.isVerifying ? "Checking…" : (store.currentKakaoCheck == nil ? "Check against iPhone backup" : "Check again"))
+                        }
+                    }
+                    .disabled(store.isVerifying || store.kakaoMe == nil)
+                    if store.kakaoMe == nil {
+                        Text("Pick which name is you first.").font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }

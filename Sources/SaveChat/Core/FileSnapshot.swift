@@ -36,6 +36,36 @@ enum FileSnapshot {
         return (folder, prints)
     }
 
+    /// Like `copy(files:)`, but each file gets the name given, for sources such as
+    /// iPhone backups whose files are stored under hashed names.
+    static func copy(named pairs: [(source: URL, name: String, required: Bool)]) throws -> (folder: URL, fingerprints: [SourceFileFingerprint]) {
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent("SaveChat-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        var prints: [SourceFileFingerprint] = []
+        for pair in pairs {
+            guard fm.fileExists(atPath: pair.source.path) else {
+                if pair.required { throw SourceError.notFound(pair.source.path) }
+                continue
+            }
+            let dst = folder.appendingPathComponent(pair.name)
+            do {
+                try fm.copyItem(at: pair.source, to: dst)
+            } catch {
+                throw SourceError.permissionDenied(pair.source.path, underlying: error)
+            }
+            let attrs = try? fm.attributesOfItem(atPath: pair.source.path)
+            prints.append(SourceFileFingerprint(
+                name: pair.name,
+                originalPath: pair.source.path,
+                byteCount: (attrs?[.size] as? NSNumber)?.int64Value ?? 0,
+                modified: attrs?[.modificationDate] as? Date,
+                sha256: try sha256(of: dst)
+            ))
+        }
+        return (folder, prints)
+    }
+
     static func sha256(of url: URL) throws -> String {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }

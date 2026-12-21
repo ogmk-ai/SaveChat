@@ -157,6 +157,7 @@ enum Style {
     static let me = CGColor(red: 0.0, green: 0.33, blue: 0.75, alpha: 1)
     static let them = CGColor(red: 0.12, green: 0.12, blue: 0.12, alpha: 1)
     static let warn = CGColor(red: 0.62, green: 0.18, blue: 0.0, alpha: 1)
+    static let verified = CGColor(red: 0.08, green: 0.45, blue: 0.22, alpha: 1)
 
     static func paragraph(_ alignment: CTTextAlignment = .left, lineSpacing: CGFloat = 1.5) -> CTParagraphStyle {
         var align = alignment

@@ -27,6 +27,13 @@ final class AppStore: ObservableObject {
 
     /// KakaoTalk exports name senders but don't say which one is you.
     @Published var kakaoSenders: [String] = []
+    /// Results of checking a KakaoTalk export against the iPhone backup, by conversation id.
+    @Published var kakaoChecks: [String: KakaoVerification] = [:]
+    @Published var isVerifying = false
+
+    var currentKakaoCheck: KakaoVerification? {
+        selectedConversationID.flatMap { kakaoChecks[$0] }
+    }
     @Published var kakaoMe: String? {
         didSet { if oldValue != kakaoMe { applyKakaoMe() } }
     }
@@ -213,6 +220,7 @@ final class AppStore: ObservableObject {
             rangeEnd: rangeEnd,
             allMessagesByID: Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }),
             extraction: reader.extraction(for: conv),
+            kakaoCheck: kakaoChecks[conv.id],
             resolver: names
         )
         let opts = options
@@ -275,6 +283,28 @@ final class AppStore: ObservableObject {
         conversations = (try? kakao.loadConversations()) ?? []
         errorMessage = failures.isEmpty ? nil : failures.joined(separator: "\n")
         if let last { selectedConversationID = last.id }
+    }
+
+    func verifyKakaoTalkAgainstBackup() {
+        guard let conv = selectedConversation, conv.source == .kakaoTalk else { return }
+        let msgs = messages
+        let me = kakaoMe
+        isVerifying = true
+        errorMessage = nil
+        Task {
+            defer { isVerifying = false }
+            do {
+                let result = try await Task.detached(priority: .userInitiated) {
+                    try KakaoBackupVerifier.verify(messages: msgs, meName: me, backup: try IOSBackup.newestReadable())
+                }.value
+                kakaoChecks[conv.id] = result
+            } catch let e as SourceError {
+                needsFullDiskAccess = e.needsFullDiskAccess
+                errorMessage = e.localizedDescription
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
     }
 
     func removeKakaoTalk(_ conv: Conversation) {
