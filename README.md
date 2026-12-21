@@ -2,8 +2,13 @@
 
 A Mac app that turns your text conversations into court-ready PDF exhibits.
 
-Version 0.1 reads **iMessage / SMS / RCS** from the Messages database on your Mac
-(kept in sync with your iPhone through Messages in iCloud). WhatsApp and KakaoTalk come next.
+Supported apps:
+
+- **iMessage / SMS / RCS:** read from the Messages database on your Mac (kept in sync with
+  your iPhone through Messages in iCloud). Needs Full Disk Access.
+- **WhatsApp:** read from WhatsApp for Mac's database. Install WhatsApp for Mac and let it sync.
+- **KakaoTalk:** KakaoTalk encrypts its Mac database, so import the file from KakaoTalk's
+  own Export chat (iPhone, Android, Windows or Mac; Korean or English).
 
 ## What the PDF contains
 

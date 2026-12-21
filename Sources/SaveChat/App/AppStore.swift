@@ -24,6 +24,12 @@ final class AppStore: ObservableObject {
     @Published var conversationEnd = Date()
 
     @Published var options = ExhibitOptions()
+
+    /// KakaoTalk exports name senders but don't say which one is you.
+    @Published var kakaoSenders: [String] = []
+    @Published var kakaoMe: String? {
+        didSet { if oldValue != kakaoMe { applyKakaoMe() } }
+    }
     @Published var isExporting = false
     @Published var lastExportURL: URL?
 
@@ -55,6 +61,8 @@ final class AppStore: ObservableObject {
         reader = nil
         guard source.isAvailable else { return }
         let kind = source
+        let paths = UserDefaults.standard.stringArray(forKey: KakaoTalkReader.savedPathsKey) ?? []
+        let tz = options.timeZone
         isLoading = true
         errorMessage = nil
         needsFullDiskAccess = false
@@ -62,10 +70,10 @@ final class AppStore: ObservableObject {
         do {
             let (newReader, convs) = try await Task.detached(priority: .userInitiated) { () throws -> (MessageSourceReader, [Conversation]) in
                 let r: MessageSourceReader
-                if kind == .whatsApp {
-                    r = try WhatsAppReader()
-                } else {
-                    r = try IMessageReader()
+                switch kind {
+                case .whatsApp: r = try WhatsAppReader()
+                case .kakaoTalk: r = KakaoTalkReader(paths: paths, timeZone: tz)
+                case .iMessage: r = try IMessageReader()
                 }
                 return (r, try r.loadConversations())
             }.value
@@ -83,6 +91,7 @@ final class AppStore: ObservableObject {
     private func openSelected() {
         messages = []
         selectedIDs = []
+        kakaoSenders = []
         guard let conv = selectedConversation, let reader else { return }
         isLoading = true
         Task {
@@ -93,6 +102,12 @@ final class AppStore: ObservableObject {
                 }.value
                 guard selectedConversationID == conv.id else { return }
                 messages = loaded
+                if let kakao = reader as? KakaoTalkReader {
+                    kakaoSenders = kakao.senders(for: conv)
+                    let remembered = UserDefaults.standard.string(forKey: "kakaoMe")
+                    kakaoMe = kakaoSenders.contains(remembered ?? "\u{0}") ? remembered : kakao.guessMe(for: conv)
+                    applyKakaoMe()
+                }
                 rangeStart = Calendar.current.startOfDay(for: loaded.first?.date ?? Date())
                 let lastDay = Calendar.current.startOfDay(for: loaded.last?.date ?? Date())
                 rangeEnd = Self.endOfDay(lastDay)
@@ -185,15 +200,19 @@ final class AppStore: ObservableObject {
         panel.nameFieldStringValue = "Messages - \(safeTitle).pdf"
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
+        var exportConv = conv
+        if let me = kakaoMe, conv.source == .kakaoTalk {
+            exportConv.handles.removeAll { $0 == me }
+        }
         let content = ExhibitContent(
-            conversation: conv,
+            conversation: exportConv,
             title: title(for: conv),
             selected: selectedInRange,
             totalInRange: messagesInRange.count,
             rangeStart: rangeStart,
             rangeEnd: rangeEnd,
             allMessagesByID: Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }),
-            extraction: reader.extraction,
+            extraction: reader.extraction(for: conv),
             resolver: names
         )
         let opts = options
@@ -218,6 +237,56 @@ final class AppStore: ObservableObject {
         d.set(options.ownerHandle, forKey: "ownerHandle")
         d.set(options.preparedBy, forKey: "preparedBy")
         d.set(options.timeZone.identifier, forKey: "timeZone")
+    }
+
+    // MARK: - KakaoTalk
+
+    private func applyKakaoMe() {
+        guard selectedConversation?.source == .kakaoTalk else { return }
+        if let me = kakaoMe { UserDefaults.standard.set(me, forKey: "kakaoMe") }
+        messages = messages.map { m in
+            var m = m
+            m.isFromMe = m.senderHandle != nil && m.senderHandle == kakaoMe
+            return m
+        }
+    }
+
+    func importKakaoTalkFiles() {
+        guard let kakao = reader as? KakaoTalkReader else { return }
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.plainText, .commaSeparatedText, .text]
+        panel.message = "Choose the chat file(s) you exported from KakaoTalk (.txt or .csv)"
+        guard panel.runModal() == .OK else { return }
+
+        var saved = UserDefaults.standard.stringArray(forKey: KakaoTalkReader.savedPathsKey) ?? []
+        var last: Conversation?
+        var failures: [String] = []
+        for url in panel.urls {
+            do {
+                last = try kakao.importFile(url)
+                if !saved.contains(url.path) { saved.append(url.path) }
+            } catch {
+                failures.append(error.localizedDescription)
+            }
+        }
+        UserDefaults.standard.set(saved, forKey: KakaoTalkReader.savedPathsKey)
+        conversations = (try? kakao.loadConversations()) ?? []
+        errorMessage = failures.isEmpty ? nil : failures.joined(separator: "\n")
+        if let last { selectedConversationID = last.id }
+    }
+
+    func removeKakaoTalk(_ conv: Conversation) {
+        guard let kakao = reader as? KakaoTalkReader else { return }
+        kakao.remove(conv.id)
+        // Forget every saved path that produced this conversation by re-importing the rest.
+        let saved = (UserDefaults.standard.stringArray(forKey: KakaoTalkReader.savedPathsKey) ?? [])
+        let check = KakaoTalkReader(paths: [], timeZone: options.timeZone)
+        let keep = saved.filter { p in (try? check.importFile(URL(fileURLWithPath: p)).id) != conv.id }
+        UserDefaults.standard.set(keep, forKey: KakaoTalkReader.savedPathsKey)
+        if selectedConversationID == conv.id { selectedConversationID = nil }
+        conversations = (try? kakao.loadConversations()) ?? []
     }
 
     func openFullDiskAccessSettings() {

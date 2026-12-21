@@ -17,7 +17,7 @@ enum SourceKind: String, CaseIterable, Identifiable {
         }
     }
 
-    var isAvailable: Bool { self != .kakaoTalk }
+    var isAvailable: Bool { true }
 
     /// Heading for the PDF cover page.
     var conversationHeading: String {
@@ -102,8 +102,8 @@ struct Message: Identifiable, Hashable {
     let id: String             // stable id (iMessage guid)
     let rowID: Int64
     let date: Date
-    let isFromMe: Bool
-    let senderHandle: String?  // nil when isFromMe
+    var isFromMe: Bool
+    var senderHandle: String?  // nil when isFromMe (except KakaoTalk, where it is the sender's name)
     let service: String        // iMessage, SMS, RCS...
     var text: String?
     var attachments: [Attachment] = []
@@ -131,6 +131,12 @@ protocol MessageSourceReader: AnyObject {
     var sourceNames: [String: String] { get }
     func loadConversations() throws -> [Conversation]
     func loadMessages(for conversation: Conversation) throws -> [Message]
+    /// The extraction note for one conversation (imported files each have their own).
+    func extraction(for conversation: Conversation) -> ExtractionInfo
+}
+
+extension MessageSourceReader {
+    func extraction(for conversation: Conversation) -> ExtractionInfo { extraction }
 }
 
 /// Tries the Mac's Contacts first, then names the messaging app knows.

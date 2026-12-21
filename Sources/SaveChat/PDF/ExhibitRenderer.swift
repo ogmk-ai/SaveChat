@@ -162,6 +162,9 @@ final class ExhibitRenderer {
         if content.conversation.source == .whatsApp {
             notes.append("WhatsApp reactions, replies and edit history are not shown in this version of SaveChat. Messages marked \u{201C}[Forwarded]\u{201D} were forwarded from another chat.")
         }
+        if content.conversation.source == .kakaoTalk {
+            notes.append("This conversation comes from a file exported with KakaoTalk's Export chat feature. KakaoTalk records times to the minute, so seconds show as :00. Photos and files appear as KakaoTalk's placeholder text (for example \u{201C}Photo\u{201D} or \u{201C}사진\u{201D}).")
+        }
         for n in notes {
             layout.addText(Style.text("\u{2022}  \(n)", size: 9.5), spacingAfter: 3)
         }

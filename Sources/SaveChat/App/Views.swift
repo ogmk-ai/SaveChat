@@ -24,8 +24,8 @@ struct ContentView: View {
         } detail: {
             if store.needsFullDiskAccess {
                 FullDiskAccessView()
-            } else if !store.source.isAvailable {
-                ComingSoonView(source: store.source)
+            } else if store.source == .kakaoTalk && store.conversations.isEmpty && !store.isLoading {
+                KakaoTalkHelpView()
             } else if store.selectedConversation != nil {
                 ConversationView()
             } else {
@@ -55,6 +55,17 @@ struct SidebarView: View {
             .pickerStyle(.menu)
             .padding(10)
 
+            if store.source == .kakaoTalk {
+                Button {
+                    store.importKakaoTalkFiles()
+                } label: {
+                    Label("Import KakaoTalk export…", systemImage: "square.and.arrow.down")
+                        .frame(maxWidth: .infinity)
+                }
+                .padding(.horizontal, 10)
+                .padding(.bottom, 8)
+            }
+
             TextField("Search name or number", text: $store.search)
                 .textFieldStyle(.roundedBorder)
                 .padding(.horizontal, 10)
@@ -67,6 +78,11 @@ struct SidebarView: View {
                     ForEach(store.filteredConversations) { c in
                         ConversationRow(conversation: c, selected: c.id == store.selectedConversationID)
                             .onTapGesture { store.selectedConversationID = c.id }
+                            .contextMenu {
+                                if c.source == .kakaoTalk {
+                                    Button("Remove from SaveChat") { store.removeKakaoTalk(c) }
+                                }
+                            }
                     }
                 }
                 .padding(.horizontal, 8)
@@ -233,6 +249,14 @@ struct ExportPanel: View {
 
     var body: some View {
         Form {
+            if !store.kakaoSenders.isEmpty {
+                Section("KakaoTalk") {
+                    Picker("Which name is you?", selection: $store.kakaoMe) {
+                        Text("Not sure").tag(String?.none)
+                        ForEach(store.kakaoSenders, id: \.self) { Text($0).tag(String?.some($0)) }
+                    }
+                }
+            }
             Section("You (the phone's owner)") {
                 TextField("Your name", text: $store.options.ownerName)
                 TextField("Your number or email", text: $store.options.ownerHandle)
@@ -298,14 +322,28 @@ struct FullDiskAccessView: View {
     }
 }
 
-struct ComingSoonView: View {
-    let source: SourceKind
+struct KakaoTalkHelpView: View {
+    @EnvironmentObject var store: AppStore
 
     var body: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "hammer").font(.largeTitle).foregroundStyle(.secondary)
-            Text("\(source.displayName) support is coming next.").font(.title3)
-            Text("iMessage / SMS works today.").foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Import a KakaoTalk chat").font(.title2).bold()
+            Text("KakaoTalk encrypts the chats it stores on your Mac, so SaveChat uses KakaoTalk's own export instead.")
+            VStack(alignment: .leading, spacing: 6) {
+                Text("On your iPhone:").bold()
+                Text("1. Open the chat, tap the menu (≡) at the top right, then the gear (Settings).")
+                Text("2. Tap Export Chat (대화 내용 내보내기), then Export text only.")
+                Text("3. Send the file to this Mac, for example with AirDrop or Save to Files.")
+                Text("On KakaoTalk for Mac:").bold().padding(.top, 6)
+                Text("Open the chat, click the menu (≡) at the top right, and choose Export Chat (대화 내보내기).")
+            }
+            if let err = store.errorMessage {
+                Text(err).foregroundStyle(.red)
+            }
+            Button("Import KakaoTalk export…") { store.importKakaoTalkFiles() }
+                .buttonStyle(.borderedProminent)
         }
+        .padding(30)
+        .frame(maxWidth: 560)
     }
 }
